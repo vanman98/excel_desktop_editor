@@ -42,6 +42,7 @@ class _ExcelEditorPageState extends State<ExcelEditorPage> {
   List<PlutoColumn> _columns = [];
   List<PlutoRow> _rows = [];
   PlutoGridStateManager? _manager;
+  int _gridRebuildKey = 0;
 
   bool get _hasWorkbook => _excel != null && _activeSheet != null;
 
@@ -126,8 +127,7 @@ class _ExcelEditorPageState extends State<ExcelEditorPage> {
                         'Bấm "Create sample" hoặc "Open .xlsx" để bắt đầu.'),
                   )
                 : PlutoGrid(
-                    key: ValueKey(
-                        '${_activeSheet}_${_columns.length}_${_rows.length}'), // ✅ Force rebuild khi data thay đổi
+                    key: ValueKey('grid_$_gridRebuildKey'),
                     columns: _columns,
                     rows: _rows,
                     onLoaded: (event) {
@@ -202,12 +202,12 @@ class _ExcelEditorPageState extends State<ExcelEditorPage> {
         return;
       }
 
-      setState(() {
-        _excel = excel;
-        _openedPath = file.path; // có thể null cũng ok
-        _sheetNames = names;
-        _activeSheet = names.first;
-      });
+      _excel = excel;
+      _openedPath = file.path;
+      _sheetNames = names;
+      _activeSheet = names.first;
+      _manager = null;
+      _gridRebuildKey++;
 
       _loadSheetToGrid(names.first);
       _showSnack('Opened: ${file.name}');
@@ -237,12 +237,12 @@ class _ExcelEditorPageState extends State<ExcelEditorPage> {
 
     final names = excel.tables.keys.toList();
 
-    setState(() {
-      _excel = excel;
-      _openedPath = null;
-      _sheetNames = names;
-      _activeSheet = 'Suite_A';
-    });
+    _excel = excel;
+    _openedPath = null;
+    _sheetNames = names;
+    _activeSheet = 'Suite_A';
+    _manager = null;
+    _gridRebuildKey++;
 
     _loadSheetToGrid(_activeSheet!);
     _showSnack('Sample workbook created (in-memory). Now you can Save As.');
@@ -298,6 +298,7 @@ class _ExcelEditorPageState extends State<ExcelEditorPage> {
     setState(() {
       _columns = columns;
       _rows = rows;
+      _gridRebuildKey++;
     });
   }
 
