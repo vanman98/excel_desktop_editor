@@ -361,29 +361,20 @@ class _ExcelEditorPageState extends State<ExcelEditorPage> {
       );
       if (savePath == null) return;
 
-      final out = Excel.createExcel();
-
-      final defaultName = out.getDefaultSheet() ?? 'Sheet1';
-      out.rename(defaultName, active);
-      out.setDefaultSheet(active);
-
-      // Active sheet from GRID
-      _writeGridToSheet(out[active], manager);
-
-      // Other sheets: copy values-only from parsed excel
-      for (final name in _sheetNames) {
-        if (name == active) continue;
-        final src = _excel!.tables[name];
-        if (src == null) continue;
-
-        final ws = out[name];
-        for (final row in src.rows) {
-          ws.appendRow(row.map((d) => d?.value).toList());
-        }
+      // ✅ SỬA TRỰC TIẾP file gốc (_excel) thay vì tạo mới
+      // Clear active sheet trước
+      final activeSheet = _excel!.tables[active];
+      if (activeSheet != null) {
+        // Xóa tất cả cells trong active sheet
+        activeSheet.rows.clear();
       }
 
-      // excel 3.0.0: save() returns bytes
-      final bytes = out.save(); // List<int>?
+      // Ghi lại data từ grid vào active sheet
+      final destSheet = _excel![active];
+      _writeGridToSheet(destSheet, manager);
+
+      // Save file gốc đã được sửa
+      final bytes = _excel!.save();
       if (bytes == null) {
         _showSnack('Save failed: bytes is null.');
         return;
@@ -394,22 +385,29 @@ class _ExcelEditorPageState extends State<ExcelEditorPage> {
       await outFile.writeAsBytes(bytes, flush: true);
 
       _showSnack('Saved: ${outFile.path}');
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('Save error: $e\n$st');
       _showSnack('Save error: $e');
     }
   }
 
   void _writeGridToSheet(Sheet sheet, PlutoGridStateManager manager) {
-    final gridRows = manager.rows;
     final colCount = manager.columns.length;
+    final rowCount = manager.rows.length;
 
-    for (int r = 0; r < gridRows.length; r++) {
-      final row = gridRows[r];
-      for (int c = 0; c < colCount; c++) {
-        final text = (row.cells['c$c']?.value ?? '').toString();
-        sheet
-            .cell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: r))
-            .value = _tryParseValue(text); // dynamic (excel 3.0.0)
+    // ✅ Dùng updateCell thay vì appendRow để tránh unmodifiable list issue
+    for (int rowIdx = 0; rowIdx < rowCount; rowIdx++) {
+      final r = manager.rows[rowIdx];
+
+      for (int colIdx = 0; colIdx < colCount; colIdx++) {
+        final text = (r.cells['c$colIdx']?.value ?? '').toString();
+        final value = _tryParseValue(text);
+
+        // updateCell với CellIndex (row, col) - zero-based
+        sheet.updateCell(
+          CellIndex.indexByColumnRow(columnIndex: colIdx, rowIndex: rowIdx),
+          value,
+        );
       }
     }
   }
